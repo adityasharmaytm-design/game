@@ -1,0 +1,250 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horror Car Race</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090911;color:white;text-align:center;font-family:Arial}
+h1{color:#ff3434;font-size:25px;text-shadow:0 0 15px red}
+canvas{width:min(100%,460px);border:2px solid #a22;border-radius:12px}
+button,select{padding:13px;margin:5px;border:1px solid #f44;border-radius:10px;background:#73151d;color:white;font-size:17px;cursor:pointer}
+#nitro{background:#064eaa}
+#garage{background:#181823;padding:12px;margin:10px auto;max-width:460px;border-radius:12px}
+</style>
+</head>
+<body>
+<h1>💀 HORROR CAR RACE</h1>
+<div id="garage">
+<h2>🚘 Car Garage</h2>
+<select id="cars" onchange="selectCar()"></select>
+<button onclick="unlock()">🔓 Unlock</button>
+<p id="info"></p>
+</div>
+<p>🪙 Coins: <b id="coins">0</b> | Score: <b id="score">0</b></p>
+<p>Speed: <b id="speed">0</b> km/h</p>
+<canvas id="game" width="460" height="620"></canvas>
+<p>Nitro: <progress id="fuel" max="100" value="100"></progress></p>
+<button onclick="move(-1)">⬅</button>
+<button onclick="start()">▶ START</button>
+<button onclick="move(1)">➡</button>
+<button id="nitro" onpointerdown="boost=true"
+onpointerup="boost=false" onpointerleave="boost=false">⚡ NITRO</button>
+
+<script>
+const c=document.getElementById("game");
+const g=c.getContext("2d");
+const $=id=>document.getElementById(id);
+
+const cars=[
+{name:"BMW M4",color:"#218cff",speed:180,cost:0},
+{name:"Audi R8",color:"#ff3030",speed:220,cost:100},
+{name:"BMW M5",color:"#dddddd",speed:240,cost:200},
+{name:"Audi RS7",color:"#ffad00",speed:260,cost:350}
+];
+
+let coins=0,owned=[0],selected=0,best=0;
+try{
+let data=JSON.parse(localStorage.getItem("garage"));
+if(data){coins=data.coins;owned=data.owned;best=data.best;selected=data.selected}
+}catch(e){}
+
+function save(){
+try{localStorage.setItem("garage",JSON.stringify({coins,owned,best,selected}))}catch(e){}
+}
+
+function garage(){
+$("cars").innerHTML="";
+cars.forEach((car,i)=>{
+let o=document.createElement("option");
+o.value=i;
+o.textContent=car.name+(owned.includes(i)?"":" 🔒 "+car.cost);
+$("cars").appendChild(o);
+});
+$("cars").value=selected;
+$("coins").textContent=coins;
+$("info").textContent="Best score: "+best+" | Base speed: "+cars[selected].speed;
+}
+
+function selectCar(){
+if(running){$("cars").value=selected;return}
+let i=Number($("cars").value);
+if(owned.includes(i)){selected=i;save();garage()}
+else $("info").textContent="Unlock "+cars[i].name+" for "+cars[i].cost+" coins";
+}
+
+function unlock(){
+if(running)return;
+let i=Number($("cars").value);
+if(!owned.includes(i)&&coins>=cars[i].cost){
+coins-=cars[i].cost;owned.push(i);selected=i;save();garage();
+}else if(!owned.includes(i)){
+$("info").textContent="Collect more coins in the race!";
+}
+}
+
+let running=false,boost=false,lane=1,objects=[];
+let score=0,speed=0,nitro=100,spawn=0,dist=0,last=0;
+let carX=230,over=false;
+
+function start(){
+running=true;over=false;boost=false;lane=1;
+objects=[];score=0;dist=0;spawn=0;nitro=100;
+carX=230;
+}
+
+function move(d){
+if(running)lane=Math.max(0,Math.min(2,lane+d));
+}
+
+document.addEventListener("keydown",e=>{
+if(e.key==="ArrowLeft"){e.preventDefault();move(-1)}
+if(e.key==="ArrowRight"){e.preventDefault();move(1)}
+if(e.code==="Space"){e.preventDefault();boost=true}
+});
+document.addEventListener("keyup",e=>{
+if(e.code==="Space")boost=false;
+});
+window.addEventListener("blur",()=>boost=false);
+
+function poly(p,color){
+g.fillStyle=color;g.beginPath();
+p.forEach((v,i)=>i?g.lineTo(...v):g.moveTo(...v));
+g.closePath();g.fill();
+}
+
+function road(){
+let sky=g.createLinearGradient(0,0,0,260);
+sky.addColorStop(0,"#080817");
+sky.addColorStop(1,"#55556b");
+g.fillStyle=sky;g.fillRect(0,0,460,620);
+g.fillStyle="#dce6ff";g.shadowColor="#b4caff";g.shadowBlur=25;
+g.beginPath();g.arc(345,65,32,0,7);g.fill();g.shadowBlur=0;
+g.fillStyle="#15251d";g.fillRect(0,210,460,410);
+
+for(let i=0;i<16;i++){
+let y=215+i*28;
+let s=.3+i*.08;
+let edge=195-(y-210)*.475;
+for(let x of [edge-22,482-edge]){
+g.fillStyle="#251b17";g.fillRect(x-4*s,y-30*s,8*s,30*s);
+for(let k=0;k<3;k++){
+let yy=y-25*s-k*22*s;
+poly([[x,yy-48*s],[x-32*s,yy+12*s],[x+32*s,yy+12*s]],"#102b20");
+}
+}
+}
+
+poly([[195,210],[265,210],[460,620],[0,620]],"#35353c");
+poly([[195,210],[199,210],[8,620],[0,620]],"#aaa");
+poly([[261,210],[265,210],[460,620],[452,620]],"#aaa");
+
+for(let i=0;i<18;i++){
+let t=(i/18+dist*.001)%1;
+let y=210+410*t*t;
+let w=70+390*t*t;
+for(let j of [-1,1]){
+let x=230+j*w/6;
+g.fillStyle="#bcb7a3";g.fillRect(x-2,y,4,3+16*t*t);
+}
+}
+let fog=g.createLinearGradient(0,170,0,320);
+fog.addColorStop(0,"rgba(160,180,210,.3)");
+fog.addColorStop(1,"rgba(160,180,210,0)");
+g.fillStyle=fog;g.fillRect(0,170,460,150);
+}
+
+function car(x,y){
+g.save();g.translate(x,y);
+let light=g.createLinearGradient(0,-160,0,0);
+light.addColorStop(0,"rgba(255,240,180,0)");
+light.addColorStop(1,"rgba(255,240,180,.23)");
+poly([[-25,0],[-90,-160],[90,-160],[25,0]],light);
+
+g.fillStyle="#08080b";
+g.fillRect(-40,18,12,55);g.fillRect(28,18,12,55);
+let paint=g.createLinearGradient(-38,0,38,0);
+paint.addColorStop(0,"#111");
+paint.addColorStop(.3,cars[selected].color);
+paint.addColorStop(.6,cars[selected].color);
+paint.addColorStop(1,"#171722");
+poly([[-25,0],[25,0],[38,28],[38,70],[27,82],[-27,82],[-38,70],[-38,28]],paint);
+poly([[-20,8],[20,8],[27,30],[-27,30]],"#172737");
+poly([[-25,37],[25,37],[20,52],[-20,52]],"#14141c");
+g.shadowColor="red";g.shadowBlur=14;
+g.fillStyle="#ff2020";
+g.fillRect(-32,62,21,7);g.fillRect(11,62,21,7);
+g.shadowBlur=0;
+g.fillStyle="#aaa";g.fillRect(-9,70,18,6);
+
+if(boost&&nitro>0&&running){
+g.fillStyle="#42caff";
+g.shadowColor="#0088ff";g.shadowBlur=18;
+poly([[-24,80],[-15,115],[-8,80]],"#39caff");
+poly([[8,80],[15,115],[24,80]],"#39caff");
+g.shadowBlur=0;
+}
+g.restore();
+}
+
+function finish(){
+running=false;over=true;boost=false;
+best=Math.max(best,score);save();garage();
+}
+
+function frame(now){
+let dt=Math.min((now-last)/1000||0,.05);last=now;
+if(running){
+let active=boost&&nitro>0;
+speed=cars[selected].speed+(active?100:0);
+if(active)nitro=Math.max(0,nitro-30*dt);
+else nitro=Math.min(100,nitro+8*dt);
+dist+=speed*dt;
+score=Math.floor(dist/10);
+spawn+=dt;
+if(spawn>1.2){
+spawn=0;
+objects.push({lane:Math.floor(Math.random()*3),p:0,coin:Math.random()<.35});
+}
+for(let o of objects){
+o.p+=dt*speed/180*.42;
+if(o.p>=.9&&o.p<1.05&&o.lane===lane){
+if(o.coin){coins+=10;o.p=2;save()}
+else{finish();break}
+}
+}
+objects=objects.filter(o=>o.p<1.1);
+}
+
+carX+=(230+(lane-1)*120-carX)*.2;
+road();
+for(let o of objects){
+let t=o.p*o.p;
+let x=230+(o.lane-1)*(23+120*t);
+let y=210+410*t;
+g.save();g.translate(x,y);g.scale(.25+t,.25+t);
+g.font="42px Arial";g.textAlign="center";
+g.shadowColor=o.coin?"gold":"white";g.shadowBlur=12;
+g.fillText(o.coin?"🪙":"👻",0,0);
+g.restore();
+}
+car(carX,510);
+$("score").textContent=score;
+$("coins").textContent=coins;
+$("speed").textContent=running?speed:0;
+$("fuel").value=nitro;
+
+if(!running){
+g.fillStyle="rgba(0,0,0,.78)";g.fillRect(20,210,420,145);
+g.textAlign="center";g.fillStyle="#ff3838";g.font="bold 32px Arial";
+g.fillText(over?"GAME OVER":"HORROR RACE",230,265);
+g.fillStyle="white";g.font="18px Arial";
+g.fillText(over?"Score: "+score:"Choose car and press START",230,310);
+}
+requestAnimationFrame(frame);
+}
+garage();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
